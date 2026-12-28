@@ -1,0 +1,80 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: Is the user signed in?
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Helper: Does the user have the 'admin' role (includes superadmin)?
+    function isAdmin() {
+      return isSignedIn() && (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'admin' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'superadmin'
+      );
+    }
+
+    // Helper: Does the user have the 'superadmin' role?
+    function isSuperAdmin() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'superadmin';
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      // Users can read/write their own profile; admins & superadmins can manage any profile.
+      allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Items and Claims – restrict writes to the owner or admins.
+    match /lost_items/{itemId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && (
+        request.auth.uid == resource.data.ownerUid ||
+        request.auth.uid == request.resource.data.ownerUid ||
+        isAdmin()
+      );
+    }
+
+    match /found_items/{itemId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && (
+        request.auth.uid == resource.data.ownerUid ||
+        request.auth.uid == request.resource.data.ownerUid ||
+        isAdmin()
+      );
+    }
+
+    match /claims/{claimId} {
+      allow read: if isSignedIn();
+      // Only the claim initiator, the claimed item owner, or admins can modify a claim.
+      allow write: if isSignedIn() && (
+        request.auth.uid == resource.data.initiatorUID ||
+        request.auth.uid == request.resource.data.initiatorUID ||
+        request.auth.uid == resource.data.claimedItemOwner ||
+        isAdmin()
+      );
+    }
+
+    match /linkedPairs/{pairId} {
+      allow read: if isSignedIn();
+      // Owner of either linked item or admin can write.
+      allow write: if isSignedIn() && (
+        request.auth.uid == resource.data.itemAOwner ||
+        request.auth.uid == resource.data.itemBOwner ||
+        request.auth.uid == request.resource.data.itemAOwner ||
+        request.auth.uid == request.resource.data.itemBOwner ||
+        isAdmin()
+      );
+    }
+
+    // Notifications – users can read/write only their own notification docs.
+    match /notifications/{notifId} {
+      allow read, write: if isSignedIn() && (
+        request.auth.uid == resource.data.recipientUid ||
+        request.auth.uid == request.resource.data.recipientUid ||
+        isAdmin()
+      );
+    }
+  }
+}
