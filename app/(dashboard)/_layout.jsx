@@ -1,5 +1,4 @@
-import { useEffect } from 'react'
-import { Tabs, router, Redirect } from 'expo-router'
+import { Tabs, Redirect } from 'expo-router'
 import { StatusBar, TouchableOpacity, View, Text, StyleSheet } from 'react-native'
 import { useTheme } from '../../context/ThemeContext'
 import { getTheme } from '../../constants/Colour'
@@ -32,13 +31,6 @@ const DashboardLayout = () => {
         return <Redirect href="/(auth)/login" />
     }
 
-    // 🔄 Auto-Redirect: If role changes mid-session to admin, move!
-    useEffect(() => {
-        if (currentUser?.role?.trim().toLowerCase() === 'admin') {
-            router.replace('/(dashboard)/admin');
-        }
-    }, [currentUser?.role]);
-
     return (
         <>
             <StatusBar barStyle={isLight ? 'dark-content' : 'light-content'} />
@@ -53,7 +45,6 @@ const DashboardLayout = () => {
                         height: 80,
                         paddingTop: 6,
                         paddingBottom: 8,
-                        display: currentUser?.role?.trim().toLowerCase() === 'admin' ? 'none' : 'flex' // Globally hide footer for admins
                     },
                     tabBarActiveTintColor: theme.textPrimary,
                     tabBarInactiveTintColor: theme.textSecondary,
@@ -69,7 +60,6 @@ const DashboardLayout = () => {
                     options={{
                         title: 'Home',
                         tabBarIcon: (props) => <TabIcon name="home" theme={theme} {...props} />,
-                        href: currentUser?.role?.trim().toLowerCase() === 'admin' ? null : undefined,
                         headerShown: false,
                     }}
                 />
@@ -78,7 +68,6 @@ const DashboardLayout = () => {
                     options={{
                         title: 'Lost',
                         tabBarIcon: (props) => <TabIcon name="search" theme={theme} {...props} />,
-                        href: currentUser?.role?.trim().toLowerCase() === 'admin' ? null : undefined,
                         headerShown: false,
                     }}
                 />
@@ -87,7 +76,6 @@ const DashboardLayout = () => {
                     options={{
                         title: 'Found',
                         tabBarIcon: (props) => <TabIcon name="checkmark-circle" theme={theme} {...props} />,
-                        href: currentUser?.role?.trim().toLowerCase() === 'admin' ? null : undefined,
                         headerShown: false,
                     }}
                 />
@@ -96,20 +84,10 @@ const DashboardLayout = () => {
                     options={{
                         title: 'Profile',
                         tabBarIcon: (props) => <TabIcon name="person" theme={theme} {...props} />,
-                        href: currentUser?.role?.trim().toLowerCase() === 'admin' ? null : undefined,
                         headerStyle: { backgroundColor: theme.background },
                         headerTintColor: theme.textPrimary,
                         headerRight: () => <HeaderRight iconColor={theme.textPrimary} />,
                         headerTitleStyle: { fontWeight: '900', fontSize: 26, color: '#0d1b2a' },
-                    }}
-                />
-                <Tabs.Screen
-                    name="admin"
-                    options={{
-                        title: 'Admin Dashboard',
-                        tabBarIcon: (props) => <TabIcon name="shield-checkmark" theme={theme} {...props} />,
-                        href: currentUser?.role?.trim().toLowerCase() === 'admin' ? '/(dashboard)/admin' : null,
-                        headerShown: false, // My custom header in admin.jsx handles this
                     }}
                 />
                 <Tabs.Screen

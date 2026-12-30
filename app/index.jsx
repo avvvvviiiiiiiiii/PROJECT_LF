@@ -26,9 +26,8 @@ const Index = () => {
         return <Redirect href="/(auth)/login" />
     }
 
-    // Active session → route to correct dashboard based on role
-    const dest = currentUser?.role?.trim().toLowerCase() === 'admin' ? '/(dashboard)/admin' : '/(dashboard)/home'
-    return <Redirect href={dest} />
+    // Active session → route to main dashboard (admin panels deferred to post-v1 update)
+    return <Redirect href="/(dashboard)/home" />
 }
 
 export default Index

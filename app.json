@@ -1,7 +1,7 @@
 {
   "expo": {
     "scheme": "App-lf",
-    "name": "APP-LF",
+    "name": "CULF",
     "slug": "APP-LF",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -15,10 +15,11 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anonymous.applf"
+      "bundleIdentifier": "com.culf.app"
     },
     "android": {
-      "package": "com.anonymous.applf",
+      "package": "com.culf.app",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/culf_logo.png",
         "backgroundColor": "#ffffff"
@@ -43,7 +44,7 @@
       ]
     },
     "web": {
-      "favicon": "./assets/icon.png"
+      "favicon": "./assets/culf_logo.png"
     },
     "plugins": [
       "expo-router"

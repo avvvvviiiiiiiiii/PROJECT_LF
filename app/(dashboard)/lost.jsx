@@ -177,10 +177,6 @@ const LostScreen = () => {
 
     if (!USER_PROFILE) return <ActivityIndicator size="large" style={{ flex: 1 }} />
 
-    if (USER_PROFILE?.role?.trim().toLowerCase() === 'admin') {
-        return <Redirect href="/(dashboard)/admin" />
-    }
-
     return (
         <View style={{ flex: 1, backgroundColor: theme.background }}>
             <FloatingBackground theme={theme} />

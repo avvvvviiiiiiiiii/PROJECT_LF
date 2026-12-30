@@ -98,10 +98,6 @@ const HomeScreen = () => {
         );
     }
 
-    if (USER_PROFILE?.role?.trim().toLowerCase() === 'admin') {
-        return <Redirect href="/(dashboard)/admin" />
-    }
-
     const safeParseDate = (dateStr) => {
         if (!dateStr) return new Date(NaN);
         let d = new Date(dateStr);

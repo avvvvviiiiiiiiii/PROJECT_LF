@@ -48,7 +48,7 @@ const SettingsScreen = () => {
     const { isLight, toggleTheme } = useTheme()
     const theme = getTheme(isLight)
 
-    const { currentUser: USER_PROFILE, updatePrivacySettings, updateMatchAlertsSettings, logout } = useAuth()
+    const { currentUser: USER_PROFILE, updatePrivacySettings, updateMatchAlertsSettings, logout, deleteAccount } = useAuth()
     const { openCases } = useCases()
     const [isInternalLoading, setIsInternalLoading] = useState(false)
     const [notifMatchState, setNotifMatchState] = useState(USER_PROFILE?.matchAlerts ?? true)
@@ -91,7 +91,40 @@ const SettingsScreen = () => {
         setIsInternalLoading(false);
     }
 
-    const isAdmin = USER_PROFILE?.role?.toLowerCase() === 'admin'
+    const handleDeleteAccount = () => {
+        Alert.alert(
+            'Delete Account',
+            'This will permanently delete your profile and sign-in account. This action cannot be undone.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        if (isInternalLoading) return;
+                        setIsInternalLoading(true);
+                        try {
+                            await deleteAccount();
+                            await AsyncStorage.removeItem('hasLoggedIn');
+                            router.replace('/(auth)/login');
+                        } catch (e) {
+                            console.error('Delete account error:', e);
+                            if (e.code === 'auth/requires-recent-login') {
+                                Alert.alert(
+                                    'Please Sign In Again',
+                                    'For security, log out and sign back in, then try deleting your account again.'
+                                );
+                            } else {
+                                Alert.alert('Delete Failed', 'Could not delete your account. Please try again.');
+                            }
+                        } finally {
+                            setIsInternalLoading(false);
+                        }
+                    },
+                },
+            ]
+        );
+    }
 
     return (
         <View style={{ flex: 1, backgroundColor: theme.background }}>
@@ -147,33 +180,33 @@ const SettingsScreen = () => {
             </SectionCard>
 
 
-            {/* ── Admin Panel (admin only) ────────────────────────── */}
-            {isAdmin && (
-                <SectionCard title="ADMIN PANEL" theme={theme}>
-                    <SettingsRow
-                        icon="grid-outline"
-                        label="All Cases"
-                        sublabel="View and manage all reports"
-                        theme={theme}
-                        right={<Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />}
-                    />
-                    <SettingsRow
-                        icon="people-outline"
-                        label="Manage Users"
-                        sublabel="View student & faculty accounts"
-                        theme={theme}
-                        right={<Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />}
-                    />
-                    <SettingsRow
-                        icon="flag-outline"
-                        label="Moderate Reports"
-                        sublabel="Remove invalid or spam reports"
-                        theme={theme}
-                        last
-                        right={<Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />}
-                    />
-                </SectionCard>
-            )}
+            {/* ── Privacy ────────────────────────────────────────── */}
+            <SectionCard title="PRIVACY & ACCOUNT" theme={theme}>
+                <SettingsRow
+                    icon="eye-off-outline"
+                    label="Hide College ID"
+                    sublabel="Hide your ID from public report cards"
+                    theme={theme}
+                    right={
+                        <Switch
+                            value={USER_PROFILE?.hideUid ?? false}
+                            onValueChange={handleTogglePrivacy}
+                            trackColor={{ false: theme.border, true: theme.primary }}
+                            thumbColor="#fff"
+                        />
+                    }
+                />
+                <SettingsRow
+                    icon="trash-outline"
+                    label="Delete Account"
+                    sublabel="Permanently remove your profile and account"
+                    iconBg={theme.error || '#e74c3c'}
+                    theme={theme}
+                    last
+                    onPress={handleDeleteAccount}
+                    right={<Ionicons name="chevron-forward" size={18} color={theme.error || '#e74c3c'} />}
+                />
+            </SectionCard>
 
             {/* ── About ──────────────────────────────────────────── */}
             <SectionCard title="ABOUT" theme={theme}>

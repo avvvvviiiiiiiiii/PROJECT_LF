@@ -7,8 +7,9 @@ import {
     signOut,
     sendEmailVerification,
     sendPasswordResetEmail,
+    deleteUser,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const AuthContext = createContext();
@@ -180,6 +181,27 @@ export const AuthProvider = ({ children }) => {
         setUserProfile(null);
     };
 
+    // ── Delete Account (Play Store requirement) ───────────────────────────────
+    const deleteAccount = async () => {
+        const user = auth.currentUser;
+        if (!user) throw new Error('NO_USER');
+
+        // Guard against wiping the Firestore profile when Firebase Auth will reject deleteUser.
+        const lastSignInMs = user.metadata?.lastSignInTime
+            ? new Date(user.metadata.lastSignInTime).getTime()
+            : 0;
+        if (!lastSignInMs || Date.now() - lastSignInMs > 4 * 60 * 1000) {
+            const err = new Error('Recent login required');
+            err.code = 'auth/requires-recent-login';
+            throw err;
+        }
+
+        // Delete the Firestore profile first while auth session is still active.
+        await deleteDoc(doc(db, 'users', user.uid));
+        await deleteUser(user);
+        setUserProfile(null);
+    };
+
     const updatePrivacySettings = async (hideUid) => {
         try {
             if (userProfile?.uid) {
@@ -209,6 +231,7 @@ export const AuthProvider = ({ children }) => {
             signup,
             resetPassword,
             logout,
+            deleteAccount,
             checkEmailVerified,
             resendVerificationEmail,
             loading,

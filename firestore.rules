@@ -67,8 +67,8 @@ service cloud.firestore {
         )
       );
 
-      // Only superadmins can delete user profiles.
-      allow delete: if isSuperAdmin();
+      // Users can delete their own profile (account deletion); superadmins can delete any.
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
     }
 
     // ── Lost & Found Items ───────────────────────────────────────────────────
