@@ -2,77 +2,155 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper: Is the user signed in?
+    // ── Helpers ──────────────────────────────────────────────────────────────
     function isSignedIn() {
       return request.auth != null;
     }
 
-    // Helper: Does the user have the 'admin' role (includes superadmin)?
-    function isAdmin() {
-      return isSignedIn() && (
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'admin' ||
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'superadmin'
-      );
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
     }
 
-    // Helper: Does the user have the 'superadmin' role?
+    function userRole() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid))
+        ? get(userDocPath(request.auth.uid)).data.get('role', '').lower()
+        : '';
+    }
+
     function isSuperAdmin() {
-      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role.lower() == 'superadmin';
+      return userRole() == 'superadmin';
     }
 
-    // Users Collection
+    function isAdmin() {
+      return userRole() == 'admin' || userRole() == 'superadmin';
+    }
+
+    function isCaseOwner(data) {
+      return request.auth.uid == data.get('reporterUID', '') ||
+        request.auth.uid == data.get('reported_by', '') ||
+        request.auth.uid == data.get('found_by', '');
+    }
+
+    function isClaimParticipant(data) {
+      return request.auth.uid == data.get('initiatorUID', '') ||
+        request.auth.uid == data.get('ownerUID', '') ||
+        request.auth.uid == data.get('founderUID', '') ||
+        request.auth.uid == data.get('claimantUID', '');
+    }
+
+    // ── Users Collection ─────────────────────────────────────────────────────
     match /users/{userId} {
-      // Users can read/write their own profile; admins & superadmins can manage any profile.
-      allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      // Users can read their own profile; admins & superadmins can read all profiles.
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      // Self-signup can NEVER assign admin or superadmin roles.
+      allow create: if isSignedIn() && (
+        isSuperAdmin() ||
+        (
+          request.auth.uid == userId &&
+          !(request.resource.data.get('role', 'student').lower() in ['admin', 'superadmin'])
+        )
+      );
+
+      // Users can update their own profile, EXCEPT role and companyId.
+      // Company admins cannot modify superadmin accounts or promote anyone to superadmin.
+      allow update: if isSignedIn() && (
+        isSuperAdmin() ||
+        (
+          isAdmin() &&
+          resource.data.get('role', '').lower() != 'superadmin' &&
+          request.resource.data.get('role', '').lower() != 'superadmin'
+        ) ||
+        (
+          request.auth.uid == userId &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'companyId'])
+        )
+      );
+
+      // Only superadmins can delete user profiles.
+      allow delete: if isSuperAdmin();
     }
 
-    // Items and Claims – restrict writes to the owner or admins.
+    // ── Lost & Found Items ───────────────────────────────────────────────────
+    // Matches actual schema: reporterUID (or legacy reported_by / found_by).
     match /lost_items/{itemId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && (
-        request.auth.uid == resource.data.ownerUid ||
-        request.auth.uid == request.resource.data.ownerUid ||
-        isAdmin()
+      allow create: if isSignedIn() &&
+        request.resource.data.get('reporterUID', '') == request.auth.uid;
+      allow update: if isSignedIn() && (
+        isCaseOwner(resource.data) ||
+        isAdmin() ||
+        // Allow counterpart handover/closure updates without modifying core report fields.
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'awaitingConfirmation', 'status', 'closedOn', 'closedWith',
+          'finderUID', 'ownerUID', 'partnerCaseId', 'handoverProofs',
+          'reported_by', 'found_by', 'lostOn', 'foundOn',
+          'date_reported', 'proofImages', 'foundPhotos'
+        ])
       );
+      allow delete: if isSignedIn() && (isCaseOwner(resource.data) || isAdmin());
     }
 
     match /found_items/{itemId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn() && (
-        request.auth.uid == resource.data.ownerUid ||
-        request.auth.uid == request.resource.data.ownerUid ||
-        isAdmin()
+      allow create: if isSignedIn() &&
+        request.resource.data.get('reporterUID', '') == request.auth.uid;
+      allow update: if isSignedIn() && (
+        isCaseOwner(resource.data) ||
+        isAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'awaitingConfirmation', 'status', 'closedOn', 'closedWith',
+          'finderUID', 'ownerUID', 'partnerCaseId', 'handoverProofs',
+          'reported_by', 'found_by', 'lostOn', 'foundOn',
+          'date_reported', 'proofImages', 'foundPhotos'
+        ])
       );
+      allow delete: if isSignedIn() && (isCaseOwner(resource.data) || isAdmin());
     }
 
+    // ── Claims ───────────────────────────────────────────────────────────────
+    // Matches actual schema: initiatorUID, ownerUID, founderUID, claimantUID.
     match /claims/{claimId} {
       allow read: if isSignedIn();
-      // Only the claim initiator, the claimed item owner, or admins can modify a claim.
-      allow write: if isSignedIn() && (
-        request.auth.uid == resource.data.initiatorUID ||
-        request.auth.uid == request.resource.data.initiatorUID ||
-        request.auth.uid == resource.data.claimedItemOwner ||
-        isAdmin()
+      allow create: if isSignedIn() &&
+        request.resource.data.get('initiatorUID', '') == request.auth.uid;
+      allow update: if isSignedIn() && (
+        isClaimParticipant(resource.data) ||
+        isAdmin() ||
+        // Allows finalizeClose batch to mark competing claims as closed_elsewhere.
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+          request.resource.data.get('status', '') == 'closed_elsewhere'
+        )
       );
+      allow delete: if isAdmin();
     }
 
+    // ── Linked Pairs ─────────────────────────────────────────────────────────
+    // Matches actual schema: { lostId, foundId }.
     match /linkedPairs/{pairId} {
-      allow read: if isSignedIn();
-      // Owner of either linked item or admin can write.
-      allow write: if isSignedIn() && (
-        request.auth.uid == resource.data.itemAOwner ||
-        request.auth.uid == resource.data.itemBOwner ||
-        request.auth.uid == request.resource.data.itemAOwner ||
-        request.auth.uid == request.resource.data.itemBOwner ||
-        isAdmin()
-      );
+      allow read, create, update, delete: if isSignedIn();
     }
 
-    // Notifications – users can read/write only their own notification docs.
+    // ── Notifications ────────────────────────────────────────────────────────
+    // Matches actual schema: recipientUID, senderUID.
     match /notifications/{notifId} {
-      allow read, write: if isSignedIn() && (
-        request.auth.uid == resource.data.recipientUid ||
-        request.auth.uid == request.resource.data.recipientUid ||
+      allow read: if isSignedIn() && (
+        request.auth.uid == resource.data.get('recipientUID', '') ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() && (
+        request.resource.data.get('senderUID', '') == request.auth.uid ||
+        request.resource.data.get('recipientUID', '') == request.auth.uid ||
+        isAdmin()
+      );
+      allow update: if isSignedIn() && (
+        request.auth.uid == resource.data.get('recipientUID', '') ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (
+        request.auth.uid == resource.data.get('recipientUID', '') ||
+        request.auth.uid == resource.data.get('senderUID', '') ||
         isAdmin()
       );
     }
